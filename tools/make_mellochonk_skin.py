@@ -474,6 +474,29 @@ def tab_synth():
     return t
 
 
+def tab_dual():
+    t = Tab("DUAL TAPE", "DUAL TAPE")
+    names = ["CHOIR", "CELLO", "FLUTE", "VIOLINS"]
+    for x0, title, mp, tp in ((40, "SOUND  A", "Model", "Transpose A"), (860, "SOUND  B", "Sound B", "Transpose B")):
+        t.paste(silver_plate(380, 480, seed=5 if x0 == 40 else 9), x0, 110)
+        cx = x0 + 190
+        t.label(cx, 150, title, INK, 15, 0.16, True)
+        t.pills(mp, cx, 255, (2, 2), (150, 60), names, 15, True)
+        t.label(cx, 380, "TRANSPOSE", INK, 12, 0.16, True)
+        t.pills(tp, cx, 440, (3, 1), (100, 48), ["-12", "0", "+12"], 16, True)
+    t.paste(cream_panel(400, 480), 440, 110)
+    t.label(640, 150, "BLEND", (122, 116, 100), 15, 0.16, True)
+    t.knob("Blend", 640, 262, 150, None)
+    t.label(560, 360, "A", INK, 15, 0.0, True)
+    t.label(720, 360, "B", INK, 15, 0.0, True)
+    t.d.line((470, 408, 810, 408), fill=(190, 180, 156), width=1)
+    for x, p, lb in [(520, "Tape Speed", "TAPE SPEED"), (640, "Cutoff", "TONE"), (760, "Level", "VOLUME")]:
+        t.knob(p, x, 475, 84, lb, INK, 14)
+    t.q = ["Model", "Sound B", "Transpose A", "Transpose B", "Blend", "Tape Speed", "Cutoff", "Level", "Attack", "Release", "Age", "Formant",
+           "Poly", "Key On Level", "Key Off Level", "Clean"]
+    return t
+
+
 def fx_panel(t, x0, x1, title, power=None):
     ov = rgba(x1 - x0, 480)
     ImageDraw.Draw(ov).rectangle((0, 0, x1 - x0, 480), fill=(255, 255, 255, 30))
@@ -582,7 +605,7 @@ def build(params_json, out):
     os.makedirs(out)
     rgba(4, 4).save(os.path.join(out, "clear.png"))
     saved = {}
-    tabs = [tab_synth(), tab_fx()]
+    tabs = [tab_synth(), tab_dual(), tab_fx()]
     defs, tabjson = [], []
     for ti, t in enumerate(tabs):
         prev = t.im.copy()

@@ -122,6 +122,7 @@ public:
         kDlOn, kDlTime, kDlRatio, kDlFb, kDlLp, kDlBellF, kDlBellG, kDlMix,
         kRvOn, kRvPre, kRvTime, kRvLoCut, kRvDiff, kRvWidth, kRvMix,
         kFlavMode, kFlavDepth, kFlavDrive, kFlavNoise, kFlavFlutter,
+        kModelB, kTransA, kTransB, kBlend, kTapeSpeed,
         kNumParams
     };
 
@@ -194,6 +195,11 @@ public:
         addParam(floatParam("flavdrv", "Flavour Distortion", 0.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("flavnz",  "Flavour Noise", 0.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("flavflt", "Flavour Flutter", 0.0f, 100.0f, 0.0f, "%", 0));
+        addParam(choiceParam("modelb", "Sound B", {"Choir", "Cello", "Flute", "Violins"}, 3));
+        addParam(choiceParam("transa", "Transpose A", {"-12", "0", "+12"}, 1));
+        addParam(choiceParam("transb", "Transpose B", {"-12", "0", "+12"}, 1));
+        addParam(floatParam("blend",   "Blend", 0.0f, 100.0f, 0.0f, "%", 0));
+        addParam(floatParam("tspeed",  "Tape Speed", -100.0f, 100.0f, 0.0f, "%", 0));
 
         if (numParams() != kNumParams) mpc::log("MelloChonk: parameter count mismatch (%d vs %d)", numParams(), (int)kNumParams);
 
@@ -230,7 +236,7 @@ public:
     void reset() override
     {
         fxD_.reset(); fxR_.reset(); lim_.reset(); comp_.reset();
-        for (auto& v : voices_) { v.env.reset(); v.note = -1; v.held = v.sustained = false; v.s = nullptr; }
+        for (auto& v : voices_) { v.env.reset(); v.note = -1; v.held = v.sustained = false; v.s[0] = v.s[1] = nullptr; }
         for (auto& c : clicks_) c.s = nullptr;
         for (int c = 0; c < 2; ++c)
         {
@@ -294,9 +300,10 @@ private:
     struct Voice
     {
         ADSR env;
-        const Sample* s = nullptr;
-        double pos = 0.0;
-        int note = -1; float baseRatio = 1.0f, vel = 1.0f, panL = 0.7f, panR = 0.7f, wow1 = 0.0f, wow2 = 0.0f, wowD = 0.0f, wowT = 0.0f;
+        const Sample* s[2] = {nullptr, nullptr};      // sound A and sound B
+        double pos[2] = {0.0, 0.0};
+        float baseRatio[2] = {1.0f, 1.0f};
+        int note = -1; float vel = 1.0f, panL = 0.7f, panR = 0.7f, wow1 = 0.0f, wow2 = 0.0f, wowD = 0.0f, wowT = 0.0f;
         bool held = false, sustained = false; uint32_t order = 0, rng = 1;
         bool active() const { return env.isActive(); }
     };
@@ -389,11 +396,14 @@ private:
 
     void noteOn(int note, int vel)
     {
-        const int tape = clampi(getInt(kModel), 0, kTapes - 1);
-        if (!tapeReady(tape)) return;
+        const int tapeA = clampi(getInt(kModel), 0, kTapes - 1), tapeB = clampi(getInt(kModelB), 0, kTapes - 1);
+        const float blend = get(kBlend) * 0.01f;
+        const bool okA = tapeReady(tapeA), okB = tapeReady(tapeB);
+        if (!okA && !okB) return;
+        const int clickTape = (blend < 0.5f ? okA : !okB) ? tapeA : tapeB;
         const int maxPoly = clampi(getInt(kPoly), 1, kMaxVoices);
         if (getBool(kKeyOn) && get(kKeyOnLvl) > 0.0f)
-        { const float a = get(kKeyOnLvl) * 0.01f; triggerClick(tape, a * a * 0.5f * (0.6f + 0.4f * (float)vel / 127.0f)); }
+        { const float a = get(kKeyOnLvl) * 0.01f; triggerClick(clickTape, a * a * 0.5f * (0.6f + 0.4f * (float)vel / 127.0f)); }
         // choose a voice: retrigger same note, a free one inside the poly limit, else steal the quietest/oldest
         int count = 0; for (const auto& v : voices_) if (v.active()) ++count;
         Voice* pick = nullptr;
@@ -411,14 +421,23 @@ private:
             if (!pick) pick = &voices_[0];
         }
         Voice& v = *pick;
-        const int idx = clampi(note, kFirstNote, kFirstNote + kNumNotes - 1) - kFirstNote;
-        const Sample* s = &tapes_[tape]->notes[idx];
-        if (s->size() < 64) return;
-        v.s = s; v.note = note;
-        v.baseRatio = semitonesToRatio((float)(note - (idx + kFirstNote))) * 44100.0f / sr_;
-        v.vel = lerp(1.0f, (float)vel / 127.0f, get(kVelAmp) * 0.01f);
+        v.s[0] = v.s[1] = nullptr;
         const float startSec = get(kStart) * 0.01f * 3.0f;
-        v.pos = std::min((double)(startSec * 44100.0f), (double)(s->le - s->X - 8));
+        for (int k = 0; k < 2; ++k)
+        {
+            const int tape = k == 0 ? tapeA : tapeB;
+            if (!(k == 0 ? okA : okB)) continue;
+            const int ne = note + (getInt(k == 0 ? kTransA : kTransB) - 1) * 12;
+            const int idx = clampi(ne, kFirstNote, kFirstNote + kNumNotes - 1) - kFirstNote;
+            const Sample* sm = &tapes_[tape]->notes[idx];
+            if (sm->size() < 64) continue;
+            v.s[k] = sm;
+            v.baseRatio[k] = semitonesToRatio((float)(ne - (idx + kFirstNote))) * 44100.0f / sr_;
+            v.pos[k] = std::min((double)(startSec * 44100.0f), (double)(sm->le - sm->X - 8));
+        }
+        if (!v.s[0] && !v.s[1]) return;
+        v.note = note;
+        v.vel = lerp(1.0f, (float)vel / 127.0f, get(kVelAmp) * 0.01f);
         v.held = true; v.sustained = false; v.order = ++counter_;
         v.wow1 = frac((float)rnd() * (1.0f / 16777216.0f)); v.wow2 = frac((float)rnd() * (1.0f / 16777216.0f)); v.wowD = 0.0f; v.wowT = 0.0f;
         const float pan = clamp(((float)(note - 60)) * 0.012f, -0.4f, 0.4f), ang = (pan + 1.0f) * 0.25f * kPi;
@@ -434,8 +453,8 @@ private:
             {
                 v.held = false;
                 if (sustainDown_) v.sustained = true; else v.env.noteOff();
-                if (getBool(kKeyOff) && get(kKeyOffLvl) > 0.0f && v.s)
-                { const float a = get(kKeyOffLvl) * 0.01f; triggerClick(clampi(getInt(kModel), 0, kTapes - 1), a * a * 0.3f); }
+                if (getBool(kKeyOff) && get(kKeyOffLvl) > 0.0f && (v.s[0] || v.s[1]))
+                { const float a = get(kKeyOffLvl) * 0.01f; triggerClick(clampi(getInt(get(kBlend) < 50.0f ? kModel : kModelB), 0, kTapes - 1), a * a * 0.3f); }
             }
     }
 
@@ -443,7 +462,9 @@ private:
     {
         const bool loop = getInt(kLoop) == 0;
         const float age = get(kAge) * 0.01f;
-        const float tuneC = get(kTune);
+        const float tuneC = get(kTune) + get(kTapeSpeed) * 12.0f;
+        const float blendV = get(kBlend) * 0.01f;
+        const float gA = std::cos(blendV * 1.5707963f), gB = std::sin(blendV * 1.5707963f);
         const float flutter = get(kFlavFlutter) * 0.01f;
         for (int p = start; p < end; p += kChunk)
         {
@@ -454,16 +475,17 @@ private:
             vibPh_ = frac(vibPh_ + get(kVibSpeed) * (float)n / sr_);
             const float vibCt = std::sin(2.0f * kPi * vibPh_) * vibD * 40.0f;
             const float bendC = bendSemis_ * 100.0f;
-            struct Act { Voice* v; float inc; };
+            struct Act { Voice* v; float inc[2]; };
             Act act[kMaxVoices]; int na = 0;
             for (auto& v : voices_)
             {
-                if (!v.active() || !v.s) continue;
+                if (!v.active() || (!v.s[0] && !v.s[1])) continue;
                 v.wow1 = frac(v.wow1 + 0.55f * (float)n / sr_); v.wow2 = frac(v.wow2 + 6.3f * (float)n / sr_);
                 v.wowT += (noise() - v.wowT) * 0.02f; v.wowD += (v.wowT - v.wowD) * 0.05f;
                 const float wow = age * (7.0f * std::sin(2.0f * kPi * v.wow1) + 2.5f * std::sin(2.0f * kPi * v.wow2) + 8.0f * v.wowD)
                                 + flutter * 14.0f * std::sin(2.0f * kPi * v.wow2);
-                act[na++] = Act{&v, v.baseRatio * centsToRatio(tuneC + bendC + vibCt + wow)};
+                const float cr = centsToRatio(tuneC + bendC + vibCt + wow);
+                act[na++] = Act{&v, {v.baseRatio[0] * cr, v.baseRatio[1] * cr}};
             }
             for (int i = 0; i < n; ++i)
             {
@@ -473,19 +495,30 @@ private:
                 {
                     Voice& v = *act[a].v;
                     if (!v.env.isActive()) continue;
-                    const Sample& s = *v.s;
-                    const int sz = s.size();
-                    float y;
-                    if (loop && s.L > 0 && v.pos >= (double)(s.le - s.X))
+                    float y = 0.0f;
+                    for (int k = 0; k < 2; ++k)
                     {
-                        const float t = (float)((v.pos - (double)(s.le - s.X)) / (double)s.X);
-                        const float g1 = std::cos(t * 1.5707963f), g2 = std::sin(t * 1.5707963f);
-                        y = hermite(s.d.data(), sz, v.pos) * g1 + hermite(s.d.data(), sz, v.pos - (double)s.L) * g2;
+                        const Sample* sp = v.s[k];
+                        if (!sp) continue;
+                        const Sample& s = *sp;
+                        const int sz = s.size();
+                        const float g = k == 0 ? gA : gB;
+                        double& pos = v.pos[k];
+                        if (g > 0.0005f)
+                        {
+                            if (loop && s.L > 0 && pos >= (double)(s.le - s.X))
+                            {
+                                const float t = (float)((pos - (double)(s.le - s.X)) / (double)s.X);
+                                const float g1 = std::cos(t * 1.5707963f), g2 = std::sin(t * 1.5707963f);
+                                y += g * (hermite(s.d.data(), sz, pos) * g1 + hermite(s.d.data(), sz, pos - (double)s.L) * g2);
+                            }
+                            else y += g * hermite(s.d.data(), sz, pos);
+                        }
+                        pos += (double)act[a].inc[k];
+                        if (loop && s.L > 0) { if (pos >= (double)s.le) pos -= (double)s.L; }
+                        else if (pos >= (double)(sz - 4)) v.s[k] = nullptr;
                     }
-                    else y = hermite(s.d.data(), sz, v.pos);
-                    v.pos += (double)act[a].inc;
-                    if (loop && s.L > 0) { if (v.pos >= (double)s.le) v.pos -= (double)s.L; }
-                    else if (v.pos >= (double)(sz - 4)) { v.env.reset(); continue; }
+                    if (!v.s[0] && !v.s[1]) { v.env.reset(); continue; }
                     y *= v.env.process() * v.vel;
                     l += y * v.panL; r += y * v.panR;
                 }
