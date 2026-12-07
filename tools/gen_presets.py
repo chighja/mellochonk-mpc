@@ -4,7 +4,7 @@ import json, os, sys
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/home/claude/mpc-plugin-builder-sdk/plugins/MelloChonk/src/presets.inc"
 VOLF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "volumes.json")
 vols = json.load(open(VOLF)) if os.path.exists(VOLF) else {}
-K = {"poly":"kPoly","kn":"kKeyNoise","clean":"kClean","form":"kFormant","age":"kAge","start":"kStart","cut":"kCutoff","atk":"kAtk","rel":"kRel",
+K = {"poly":"kPoly","kn":"kKeyOnLvl","kfl":"kKeyOffLvl","dlp":"kDlLp","dbf":"kDlBellF","dbg":"kDlBellG","clean":"kClean","form":"kFormant","age":"kAge","start":"kStart","cut":"kCutoff","atk":"kAtk","rel":"kRel",
      "vel":"kVelAmp","tune":"kTune","vs":"kVibSpeed","mw":"kMwVib","at":"kAtVib",
      "cthr":"kCompThr","cr":"kCompRatio","ca":"kCompAtk","crl":"kCompRel","cg":"kCompGain",
      "eql":"kEqLow","eqlm":"kEqLoMid","eqhm":"kEqHiMid","eqh":"kEqHigh",
@@ -17,7 +17,8 @@ progs = []
 def P(name, model, loop="loop", fl="off", **kw):
     d = {"kModel": MODEL[model], "kLoop": 0 if loop == "loop" else 1, "kFlavMode": FL[fl]}
     for k, v in kw.items():
-        if k in BOOLS: d[BOOLS[k]] = 1.0 if v else 0.0
+        if k == "clean": d["kClean"] = 1.0 if v >= 35 else 0.0
+        elif k in BOOLS: d[BOOLS[k]] = 1.0 if v else 0.0
         else: d[K[k]] = float(v)
     progs.append((name, d))
 

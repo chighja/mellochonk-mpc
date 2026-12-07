@@ -114,12 +114,12 @@ class MelloChonk : public mpc::Plugin
 public:
     enum Params
     {
-        kLevel, kModel, kPoly, kKeyNoise, kKeyOn, kKeyOff, kClean, kFormant, kAge, kStart, kCutoff,
+        kLevel, kModel, kPoly, kKeyOnLvl, kKeyOn, kKeyOffLvl, kKeyOff, kClean, kFormant, kAge, kStart, kCutoff,
         kAtk, kRel, kVelAmp, kLoop, kTune, kBend,
         kVibSpeed, kMwVib, kAtVib,
         kCompOn, kCompThr, kCompRatio, kCompAtk, kCompRel, kCompGain,
         kEqOn, kEqLow, kEqLoMid, kEqHiMid, kEqHigh,
-        kDlOn, kDlTime, kDlRatio, kDlFb, kDlMix,
+        kDlOn, kDlTime, kDlRatio, kDlFb, kDlLp, kDlBellF, kDlBellG, kDlMix,
         kRvOn, kRvPre, kRvTime, kRvLoCut, kRvDiff, kRvWidth, kRvMix,
         kFlavMode, kFlavDepth, kFlavDrive, kFlavNoise, kFlavFlutter,
         kNumParams
@@ -145,10 +145,11 @@ public:
         addParam(floatParam("level",   "Level", -40.0f, 24.0f, -3.0f, "dB", 1));
         addParam(choiceParam("model",  "Model", {"Choir", "Cello", "Flute", "Violins"}, 0));
         addParam(intParam  ("poly",    "Poly", 1, 40, 16, ""));
-        addParam(floatParam("keynz",   "Key Noise", 0.0f, 100.0f, 35.0f, "%", 0));
+        addParam(floatParam("keyonlvl","Key On Level", 0.0f, 100.0f, 35.0f, "%", 0));
         addParam(boolParam ("keyon",   "Key On", true));
+        addParam(floatParam("keyofflvl","Key Off Level", 0.0f, 100.0f, 25.0f, "%", 0));
         addParam(boolParam ("keyoff",  "Key Off", true));
-        addParam(floatParam("clean",   "Clean", 0.0f, 100.0f, 25.0f, "%", 0));
+        addParam(boolParam ("clean",   "Clean", false));
         addParam(floatParam("formant", "Formant", -100.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("age",     "Age", 0.0f, 100.0f, 30.0f, "%", 0));
         addParam(floatParam("start",   "Sample Start", 0.0f, 100.0f, 0.0f, "%", 0));
@@ -177,6 +178,9 @@ public:
         addParam(logParam  ("dltime",  "Delay Time", 20.0f, 1500.0f, 380.0f, "ms", 0));
         addParam(floatParam("dlratio", "Delay L:R", -100.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("dlfb",    "Delay Feedback", 0.0f, 90.0f, 35.0f, "%", 0));
+        addParam(logParam  ("dllp",    "Delay LP Freq", 200.0f, 20000.0f, 9000.0f, "Hz", 0));
+        addParam(logParam  ("dlbellf", "Delay Bell Freq", 200.0f, 8000.0f, 1200.0f, "Hz", 0));
+        addParam(floatParam("dlbellg", "Delay Bell Gain", 0.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("dlmix",   "Delay Mix", 0.0f, 100.0f, 25.0f, "%", 0));
         addParam(boolParam ("rvon",    "Reverb On", false));
         addParam(floatParam("rvpre",   "Reverb Pre-Delay", 0.0f, 150.0f, 12.0f, "ms", 0));
@@ -185,7 +189,7 @@ public:
         addParam(floatParam("rvdiff",  "Reverb Diffusion", 0.0f, 100.0f, 60.0f, "%", 0));
         addParam(floatParam("rvwid",   "Reverb Width", 0.0f, 100.0f, 80.0f, "%", 0));
         addParam(floatParam("rvmix",   "Reverb Mix", 0.0f, 100.0f, 25.0f, "%", 0));
-        addParam(choiceParam("flavmode","Flavour", {"Off", "Radio", "Phone", "Tape"}, 0));
+        addParam(choiceParam("flavmode","Flavour", {"Neutral", "Radio", "Phone", "Tape"}, 0));
         addParam(floatParam("flavdep", "Flavour Depth", 0.0f, 100.0f, 50.0f, "%", 0));
         addParam(floatParam("flavdrv", "Flavour Distortion", 0.0f, 100.0f, 0.0f, "%", 0));
         addParam(floatParam("flavnz",  "Flavour Noise", 0.0f, 100.0f, 0.0f, "%", 0));
@@ -388,8 +392,8 @@ private:
         const int tape = clampi(getInt(kModel), 0, kTapes - 1);
         if (!tapeReady(tape)) return;
         const int maxPoly = clampi(getInt(kPoly), 1, kMaxVoices);
-        if (getBool(kKeyOn) && get(kKeyNoise) > 0.0f)
-        { const float a = get(kKeyNoise) * 0.01f; triggerClick(tape, a * a * 0.5f * (0.6f + 0.4f * (float)vel / 127.0f)); }
+        if (getBool(kKeyOn) && get(kKeyOnLvl) > 0.0f)
+        { const float a = get(kKeyOnLvl) * 0.01f; triggerClick(tape, a * a * 0.5f * (0.6f + 0.4f * (float)vel / 127.0f)); }
         // choose a voice: retrigger same note, a free one inside the poly limit, else steal the quietest/oldest
         int count = 0; for (const auto& v : voices_) if (v.active()) ++count;
         Voice* pick = nullptr;
@@ -430,8 +434,8 @@ private:
             {
                 v.held = false;
                 if (sustainDown_) v.sustained = true; else v.env.noteOff();
-                if (getBool(kKeyOff) && get(kKeyNoise) > 0.0f && v.s)
-                { const float a = get(kKeyNoise) * 0.01f; triggerClick(clampi(getInt(kModel), 0, kTapes - 1), a * a * 0.3f); }
+                if (getBool(kKeyOff) && get(kKeyOffLvl) > 0.0f && v.s)
+                { const float a = get(kKeyOffLvl) * 0.01f; triggerClick(clampi(getInt(kModel), 0, kTapes - 1), a * a * 0.3f); }
             }
     }
 
@@ -499,7 +503,7 @@ private:
 
     void updateTone()
     {
-        const float clean = get(kClean) * 0.01f;
+        const float clean = getBool(kClean) ? 1.0f : 0.0f;
         if (clean != cleanKey_)
         {
             cleanKey_ = clean;
@@ -587,6 +591,7 @@ private:
         // delay (own chain), then the spring-style reverb on a copy that is high-passed, widened and mixed back
         big::FxParams d;
         d.dlOn = getBool(kDlOn); d.dlTimeMs = get(kDlTime); d.dlFb = get(kDlFb) * 0.01f; d.dlMix = get(kDlMix) * 0.01f; d.dlRatio = get(kDlRatio) * 0.005f;
+        d.dlDamp = get(kDlLp); d.dlResoF = get(kDlBellF); d.dlReso = get(kDlBellG) * 0.01f;
         fxD_.process(L, R, nFrames, bpm, d);
         if (getBool(kRvOn))
         {

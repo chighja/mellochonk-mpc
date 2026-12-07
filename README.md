@@ -1,15 +1,14 @@
 # MelloChonk (BIG1990)
 
-A tape-replay keyboard for the Akai MPC, built from four Mellotron tapes: **Choir**, **Cello**, **Flute** and **Violins**. Charcoal panel, cream legends, three pages (TAPE, FX 1, FX 2).
+A tape-replay keyboard for the Akai MPC, built from four Mellotron tapes: **Choir**, **Cello**, **Flute** and **Violins**. Two pages (Mellotron and Effects) laid out after AIR Mellotron: cyan panel, chrome knobs, silver tape plate, cream panels, dark effects plates.
 
 ## Sound engine
 - **Tapes:** 35 notes per tape (G2 to F5), nearest-note resampling outside that range, 4-point Hermite interpolation. The tapes have no sustain loops, so a held note crossfades its tail back into earlier tape (equal power). **Loop / One Shot** switches that off.
 - **Poly** 1 to 40 voices. **Level**, **Tune**, **Bend Range**, **Sample Start**, **Cutoff**.
-- **Key Noise** with separate **Key On** / **Key Off** switches: eight click samples per tape, picked at random.
-- **Clean** (rumble high-pass and a gentle high-frequency cut), **Formant** (peak plus tilt, bipolar), **Age** (wow, flutter and drift per voice).
+- **Key On / Key Off** noise, each with its own level and power switch: eight click samples per tape, picked at random.
+- **Clean** (on/off: rumble high-pass and a gentle high-frequency cut), **Formant** (peak plus tilt, bipolar), **Age** (wow, flutter and drift per voice).
 - **Amp:** Attack, Release, Vel > Amp. **Vibrato:** Speed, MW Vib, AT Vib (mod wheel and channel aftertouch).
-- **FX 1:** compressor (Threshold, Ratio, Attack, Release, Gain), 4-band EQ, **Flavour** (Radio / Phone / Tape with Depth, Distortion, Noise, Flutter).
-- **FX 2:** delay (Time, L:R, Feedback, Mix) and a spring-style reverb (Pre-Delay, Time, Lo Cut, Diffusion, Width, Mix).
+- **Effects page:** Flavour (Neutral / Radio / Phone / Tape with Depth, Distortion, Noise, Flutter), compressor, 4-band EQ, delay (Time, Feedback, LP Freq, Bell Freq, Bell Gain, L:R, Mix) and a spring-style reverb (Pre-Delay, Time, Lo Cut, Diffusion, Width, Mix).
 
 ## Programs (30)
 Choirs, Strings, Flutes, Pads, Tape and Cinematic, level-matched. Program Change or CC 3 selects a program.
