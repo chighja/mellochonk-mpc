@@ -1,0 +1,17 @@
+{
+  "name": "MelloChonk",
+  "manufacturer": "BIG1990",
+  "version": "1.0.0",
+  "format": "vst2",
+  "kind": "instrument",
+  "uid": "BMcK",
+  "numInputs": 0,
+  "numOutputs": 2,
+  "category": "Synth",
+  "file32": "VST/mellochonk-arm32.so",
+  "file64": "VST/mellochonk-arm64.so",
+  "description": "MelloChonk: a tape-replay keyboard built from four Mellotron tapes (8 Choir, Cello, MkII Flute, MkII Violins). Key on/off noise, Clean, Age, Formant, sample start, vibrato, and a rack with compressor, EQ, delay and spring-style reverb, plus Flavour.",
+  "author": "BIG1990",
+  "url": "",
+  "license": "MIT"
+}
